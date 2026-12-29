@@ -4,7 +4,7 @@
 param(
     [switch]$Deploy,
     [Parameter(Mandatory = $true)][string]$Project,
-    [string]$InstallDir = "D:\Program Files\Magic Cyber Systems Engineer 2026x Refresh1",
+    [string]$InstallDir = "D:\Program Files\Magic Cyber Systems Engineer 2026x R2",
     [string]$Exe = "mcse.exe",
     [int]$TimeoutSec = 300
 )

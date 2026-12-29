@@ -1,7 +1,7 @@
 package com.example.mcpbridge;
 
 import com.nomagic.magicdraw.plugins.Plugin;
-import com.nomagic.magicdraw.core.Application;
+// ponytail: log to md.log only; GUILog pops the Notification window on startup
 
 /**
  * CATIA Magic (MagicDraw) MCP Bridge Plugin
@@ -17,15 +17,15 @@ public class MCPBridgePlugin extends Plugin {
 
     @Override
     public void init() {
-        Application.getInstance().getGUILog().log("[MCP Bridge] 플러그인 초기화 중...");
+        System.out.println("[MCP Bridge] 플러그인 초기화 중...");
         try {
             httpServer = new BridgeHttpServer(18080);
             httpServer.start();
-            Application.getInstance().getGUILog().log(
+            System.out.println(
                 "[MCP Bridge] HTTP 서버 시작 완료 - http://localhost:18080"
             );
         } catch (Exception e) {
-            Application.getInstance().getGUILog().log(
+            System.out.println(
                 "[MCP Bridge] HTTP 서버 시작 실패: " + e.getMessage()
             );
             e.printStackTrace();
@@ -34,7 +34,7 @@ public class MCPBridgePlugin extends Plugin {
 
     @Override
     public boolean close() {
-        Application.getInstance().getGUILog().log("[MCP Bridge] 플러그인 종료 중...");
+        System.out.println("[MCP Bridge] 플러그인 종료 중...");
         if (httpServer != null) {
             httpServer.stop();
         }
