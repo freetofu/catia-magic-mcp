@@ -9,6 +9,7 @@ import com.nomagic.uml2.ext.magicdraw.activities.mdfundamentalactivities.Activit
 import com.nomagic.uml2.ext.magicdraw.activities.mdfundamentalactivities.ActivityNode;
 import com.nomagic.uml2.ext.magicdraw.classes.mdkernel.Element;
 import com.nomagic.uml2.ext.magicdraw.classes.mdkernel.NamedElement;
+import com.nomagic.uml2.ext.jmi.helpers.CoreHelper;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -37,7 +38,9 @@ import org.json.simple.parser.JSONParser;
  *   - Connector:
  *       ConnectorEnd 2개 생성 후 각각의 role을 source/target Port로 설정 (리플렉션)
  *   - Association 등 기타:
- *       요소 생성만 수행, source/target 자동 연결 미지원
+ *       CoreHelper로 client = source, supplier = target 설정
+ *
+ * 양 끝을 연결하지 못하면 예외 → 세션 취소. 끝이 빈 관계는 모델에 남기지 않는다.
  */
 public class RelationsHandler extends BaseHandler {
 
@@ -133,7 +136,11 @@ public class RelationsHandler extends BaseHandler {
             Element relation;
             if (reqMapping != null) {
                 relation = createRelationByType(project, reqMapping[0]);
-                applyStereotype(project, relation, reqMapping[1]);
+                // Refine/Trace also exist in the UML StandardProfile; a bare name may pick that one,
+                // which SysML matrices do not count.
+                String sysml = "SysML::" + reqMapping[1];
+                applyStereotype(project, relation,
+                    findQualifiedStereotype(project, sysml) != null ? sysml : reqMapping[1]);
             } else {
                 relation = createRelationByType(project, relationType);
             }
@@ -210,10 +217,11 @@ public class RelationsHandler extends BaseHandler {
      * Dependency 계열: client(source), supplier(target)
      * Generalization : specific(source/하위), general(target/상위)  — 리플렉션 사용
      * Connector      : ConnectorEnd 2개 생성 후 role=Port 설정   — 리플렉션 사용
-     * 기타           : 자동 연결 미지원 (요소 생성만 수행)
+     * Association 등 기타: CoreHelper로 양 끝 설정
+     * 연결 실패 시 예외를 던져 호출부가 세션을 취소하게 한다.
      */
     private void connectEndpoints(Project project, Element relation, Element source, Element target,
-                                  String sourcePartId, String targetPartId) {
+                                  String sourcePartId, String targetPartId) throws Exception {
         // ControlFlow / ObjectFlow: source/target must be activity nodes (actions, control nodes, pins)
         if (relation instanceof ActivityEdge) {
             if (!(source instanceof ActivityNode) || !(target instanceof ActivityNode))
@@ -227,26 +235,23 @@ public class RelationsHandler extends BaseHandler {
         if (relation instanceof com.nomagic.uml2.ext.magicdraw.classes.mddependencies.Dependency) {
             com.nomagic.uml2.ext.magicdraw.classes.mddependencies.Dependency dep =
                 (com.nomagic.uml2.ext.magicdraw.classes.mddependencies.Dependency) relation;
-            if (source instanceof NamedElement) dep.getClient().add((NamedElement) source);
-            if (target instanceof NamedElement) dep.getSupplier().add((NamedElement) target);
+            if (!(source instanceof NamedElement) || !(target instanceof NamedElement))
+                throw new IllegalArgumentException(relation.getHumanType() + ": both ends must be named elements");
+            dep.getClient().add((NamedElement) source);
+            dep.getSupplier().add((NamedElement) target);
             return;
         }
 
         // Generalization: Classifier를 직접 import하면 Namespace 슈퍼클래스 JAR 필요
         // → Class.forName 리플렉션으로 우회 (DiagramsHandler의 Namespace 처리와 동일한 패턴)
-        try {
-            Class<?> genClass = Class.forName(GENERALIZATION_CLASS);
-            if (genClass.isInstance(relation)) {
-                Class<?> clsClass = Class.forName(CLASSIFIER_CLASS);
-                if (clsClass.isInstance(source) && clsClass.isInstance(target)) {
-                    genClass.getMethod("setSpecific", clsClass).invoke(relation, source);
-                    genClass.getMethod("setGeneral", clsClass).invoke(relation, target);
-                }
-                return;
-            }
-        } catch (Exception ignored) {
-            // Classifier 타입 불일치 또는 리플렉션 실패 시 무시
-            // → 관계 요소는 생성되지만 specific/general 미설정 상태
+        Class<?> genClass = Class.forName(GENERALIZATION_CLASS);
+        if (genClass.isInstance(relation)) {
+            Class<?> clsClass = Class.forName(CLASSIFIER_CLASS);
+            if (!clsClass.isInstance(source) || !clsClass.isInstance(target))
+                throw new IllegalArgumentException("Generalization: both ends must be classifiers (Block/Actor/UseCase etc.)");
+            genClass.getMethod("setSpecific", clsClass).invoke(relation, source);
+            genClass.getMethod("setGeneral", clsClass).invoke(relation, target);
+            return;
         }
 
         // Connector: ConnectorEnd 2개를 생성하여 source/target Port에 role로 연결
@@ -257,6 +262,8 @@ public class RelationsHandler extends BaseHandler {
             if (connClass.isInstance(relation)) {
                 Class<?> ceClass = Class.forName(
                     "com.nomagic.uml2.ext.magicdraw.compositestructures.mdinternalstructures.ConnectableElement");
+                if (!ceClass.isInstance(source) || !ceClass.isInstance(target))
+                    throw new IllegalArgumentException("Connector: both ends must be ports or properties");
                 // Connector 생성 시 기본 end가 자동 생성되는 경우가 있음 → 기존 end 재사용
                 @SuppressWarnings("unchecked")
                 java.util.List<Object> ends =
@@ -271,8 +278,8 @@ public class RelationsHandler extends BaseHandler {
                 Object tgtEnd = ends.get(1);
                 // ConnectorEnd.setRole(ConnectableElement)로 Port 지정
                 Method setRole = srcEnd.getClass().getMethod("setRole", ceClass);
-                if (ceClass.isInstance(source)) setRole.invoke(srcEnd, source);
-                if (ceClass.isInstance(target)) setRole.invoke(tgtEnd, target);
+                setRole.invoke(srcEnd, source);
+                setRole.invoke(tgtEnd, target);
                 // ConnectorEnd.setPartWithPort(Property) — UML 레벨 Part 인스턴스 컨텍스트
                 // + SysML «NestedConnectorEnd» 스테레오타입의 propertyPath 태그값 설정
                 // (MagicDraw SysML 커넥터 해석에 필수)
@@ -305,12 +312,19 @@ public class RelationsHandler extends BaseHandler {
                 }
                 return;
             }
-        } catch (Exception e) {
-            System.err.println("[Connector] ConnectorEnd 연결 실패: " + e.getMessage());
-            // 실패 시 Connector 요소는 생성됐으나 연결 미완성 상태로 유지
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw new IllegalStateException("Connector ends were not set: " + e.getCause(), e);
         }
 
-        // Association 등 기타: 자동 연결 미지원 (요소 생성만 수행)
+        // Association and the rest: both ends must be set in this session, or closeSession()
+        // trips the model integrity check and blocks on a dialog.
+        try {
+            CoreHelper.setClientElement(relation, source);
+            CoreHelper.setSupplierElement(relation, target);
+        } catch (ClassCastException ignored) { /* end type not allowed: reported by the check below */ }
+        if (CoreHelper.getClientElement(relation) != source || CoreHelper.getSupplierElement(relation) != target)
+            throw new IllegalArgumentException(relation.getHumanType()
+                + ": cannot connect " + source.getHumanType() + " -> " + target.getHumanType());
     }
 
     /** Nearest owning Activity (a pin's owner is an action, whose owner is the activity). */

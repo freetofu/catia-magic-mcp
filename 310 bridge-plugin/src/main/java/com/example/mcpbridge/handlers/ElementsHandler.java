@@ -381,6 +381,9 @@ public class ElementsHandler extends BaseHandler {
     }
 
     private Element createElementByType(Project project, String typeName) throws Exception {
+        // no ends here: an unconnected Association fails the model integrity check
+        if ("Association".equals(typeName))
+            throw new Exception("Use create_relation for Association");
         Object factory = project.getElementsFactory();
         String methodName = "create" + typeName + "Instance";
         try {

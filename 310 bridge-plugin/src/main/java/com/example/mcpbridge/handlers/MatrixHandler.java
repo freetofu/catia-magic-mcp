@@ -299,7 +299,10 @@ public class MatrixHandler extends BaseHandler {
                 case "interface":        stereotypeName = "InterfaceBlock"; break;
                 case "valuetype":        stereotypeName = "ValueType"; break;
                 default:
-                    System.err.println("[Matrix] unknown element type: " + name);
+                    // no SysML stereotype: UML metaclass such as UseCase, Actor, Activity
+                    Element meta = StereotypesHelper.getMetaClassByName(project, name);
+                    if (meta == null) throw new IllegalArgumentException("Unknown element type: " + name);
+                    result.add(meta);
                     continue;
             }
             Stereotype st = StereotypesHelper.getStereotype(project, stereotypeName);

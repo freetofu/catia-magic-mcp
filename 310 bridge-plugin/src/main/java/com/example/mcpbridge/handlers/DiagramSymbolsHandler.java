@@ -3,6 +3,7 @@ package com.example.mcpbridge.handlers;
 import com.nomagic.magicdraw.core.Project;
 import com.nomagic.magicdraw.openapi.uml.SessionManager;
 import com.nomagic.magicdraw.uml.BaseElement;
+import com.nomagic.uml2.ext.jmi.helpers.CoreHelper;
 import com.nomagic.uml2.ext.magicdraw.classes.mdkernel.Element;
 import com.nomagic.uml2.ext.magicdraw.classes.mdkernel.NamedElement;
 import com.sun.net.httpserver.HttpExchange;
@@ -1148,6 +1149,13 @@ public class DiagramSymbolsHandler extends BaseHandler {
                     targetEl = (Element) getRole.invoke(ends.get(1));
                 }
             } catch (Exception ignore) {}
+        }
+
+        if ((sourceEl == null || targetEl == null)
+                && relation instanceof com.nomagic.uml2.ext.magicdraw.classes.mdkernel.Relationship) {
+            // Association etc.
+            sourceEl = CoreHelper.getClientElement((Element) relation);
+            targetEl = CoreHelper.getSupplierElement((Element) relation);
         }
 
         if (sourceEl == null || targetEl == null) {

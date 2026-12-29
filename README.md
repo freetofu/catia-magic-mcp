@@ -21,7 +21,7 @@ MCP client (Claude) --stdio--> 320 mcp-server (Python, FastMCP)
 
 ## Requirements
 
-- CATIA Magic 2026x (tested with Cyber Systems Engineer 2026x Refresh1)
+- CATIA Magic 2026x (tested with Cyber Systems Engineer 2026x Refresh1 and R2)
 - JDK 11+ and Maven (to build the plugin)
 - Python 3.10+
 
