@@ -27,6 +27,7 @@ import com.nomagic.uml2.ext.magicdraw.commonbehaviors.mdcommunications.Trigger;
 import com.nomagic.uml2.impl.ElementsFactory;import com.nomagic.uml2.ext.magicdraw.classes.mdkernel.Comment;
 import com.nomagic.uml2.ext.magicdraw.classes.mdkernel.Element;
 import com.nomagic.magicdraw.uml.BaseElement;
+import com.nomagic.uml2.ext.jmi.helpers.CoreHelper;
 import com.nomagic.uml2.ext.jmi.helpers.StereotypesHelper;
 import com.nomagic.uml2.ext.magicdraw.mdprofiles.Profile;
 import com.nomagic.uml2.ext.magicdraw.mdprofiles.Stereotype;
@@ -347,6 +348,16 @@ public abstract class BaseHandler implements HttpHandler {
                         if (role instanceof Element) targetId = ((Element) role).getLocalID();
                     }
                 }
+            } catch (Exception ignore) {}
+        }
+
+        // Association etc.: ends are typed properties, CoreHelper resolves them
+        if (sourceId.isEmpty() && el instanceof com.nomagic.uml2.ext.magicdraw.classes.mdkernel.Relationship) {
+            try {
+                Element s = CoreHelper.getClientElement(el);
+                Element t = CoreHelper.getSupplierElement(el);
+                if (s != null) sourceId = s.getLocalID();
+                if (t != null) targetId = t.getLocalID();
             } catch (Exception ignore) {}
         }
 

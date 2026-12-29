@@ -387,6 +387,15 @@ class AsyncBridgeClient:
             f"/project/{project_id}/diagrams/{diagram_id}/symbols", body
         )
 
+    async def create_legend(
+        self, project_id: str, owner_id: str, name: str, items: list[dict]
+    ) -> dict:
+        """POST /project/{id}/legend → 201: {"id", "name", "items": [{"id", "name", "color"}]}"""
+        return await self._post(
+            f"/project/{project_id}/legend",
+            {"ownerId": owner_id, "name": name, "items": items},
+        )
+
     async def set_symbol_bounds(
         self,
         project_id: str,

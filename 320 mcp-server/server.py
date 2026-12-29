@@ -36,6 +36,7 @@ Bridge Plugin REST API와 1:1 매핑된 MCP Tools를 제공합니다.
     catia_magic_get_diagram_symbols         GET    /project/{id}/diagrams/{did}/symbols
     catia_magic_get_diagram_connectors      GET    /project/{id}/diagrams/{did}/connectors
     catia_magic_add_element_to_diagram      POST   /project/{id}/diagrams/{did}/symbols
+    catia_magic_create_legend               POST   /project/{id}/legend (+ symbols)
     catia_magic_set_symbol_bounds           PUT    /project/{id}/diagrams/{did}/symbols/{sid}
     catia_magic_layout_diagram              POST   /project/{id}/diagrams/{did}/layout
   [Relations]
@@ -1405,6 +1406,51 @@ async def catia_magic_add_element_to_diagram(
 
 
 @mcp.tool(
+    name="catia_magic_create_legend",
+    annotations={
+        "title": "CATIA Magic 레전드 생성",
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": False,
+        "openWorldHint": False,
+    },
+)
+async def catia_magic_create_legend(
+    project_id: Annotated[str, Field(description="대상 프로젝트 ID (또는 'active')")],
+    owner_id: Annotated[str, Field(description="레전드를 담을 패키지 ID (localID)")],
+    items: Annotated[
+        list[dict[str, str]],
+        Field(description='레전드 항목 목록. 예: [{"name": "Hardware", "color": "#FFCC00"}]. color는 #RRGGBB 채우기 색.'),
+    ],
+    name: Annotated[str, Field(default="Legend", description="레전드 이름")] = "Legend",
+    diagram_id: Annotated[
+        Optional[str],
+        Field(default=None, description="지정하면 생성 후 이 다이어그램에 레전드 박스를 배치합니다."),
+    ] = None,
+    x: Annotated[Optional[int], Field(default=None, description="레전드 박스 X 좌표 (diagram_id 지정 시)")] = None,
+    y: Annotated[Optional[int], Field(default=None, description="레전드 박스 Y 좌표 (diagram_id 지정 시)")] = None,
+) -> dict[str, Any]:
+    """레전드(Legend)와 항목(LegendItem, 채우기 색)을 만들고, 선택적으로 다이어그램에 배치합니다.
+
+    항목의 적용 조건(자동 색칠)은 아직 지원하지 않습니다. 생성된 항목은
+    MagicDraw에서 심볼에 수동으로 적용할 수 있습니다.
+
+    Returns:
+        {"id": str, "name": str, "items": [{"id", "name", "color"}], "symbol": {...} (diagram_id 지정 시)}
+    """
+    try:
+        bridge = _get_bridge()
+        result = await bridge.create_legend(project_id, owner_id, name, items)
+        if diagram_id:
+            result["symbol"] = await bridge.add_element_to_diagram(
+                project_id, diagram_id, result["id"], x, y
+            )
+        return result
+    except Exception as e:
+        _fail(e)
+
+
+@mcp.tool(
     name="catia_magic_set_symbol_bounds",
     annotations={
         "title": "CATIA Magic 심볼 위치·크기 변경",
@@ -1675,7 +1721,7 @@ async def catia_magic_configure_matrix(
             description=(
                 "행에 표시할 요소 타입 목록. "
                 "지원값: 'Block', 'PartProperty'(또는 'Property'), 'ProxyPort'(또는 'Port'), "
-                "'Requirement', 'Interface', 'ValueType'. "
+                "'Requirement', 'Interface', 'ValueType', 그 외 UML 타입명('UseCase', 'Actor', 'Activity' 등). "
                 "예: ['Block', 'PartProperty', 'ProxyPort']"
             ),
         ),
@@ -1687,7 +1733,7 @@ async def catia_magic_configure_matrix(
             description=(
                 "열에 표시할 요소 타입 목록. "
                 "지원값: 'Block', 'PartProperty'(또는 'Property'), 'ProxyPort'(또는 'Port'), "
-                "'Requirement', 'Interface', 'ValueType'. "
+                "'Requirement', 'Interface', 'ValueType', 그 외 UML 타입명('UseCase', 'Actor', 'Activity' 등). "
                 "예: ['Block', 'PartProperty', 'ProxyPort']"
             ),
         ),

@@ -127,6 +127,7 @@ public class DiagramsHandler extends BaseHandler {
             if (!creationType.equals(resolvedType)) {
                 applyRepresentationType(created, resolvedType);
             }
+            applyDefaultMatrixCriteria(created, resolvedType);
 
             // 이름 설정 - NamedElement는 직접 참조 가능 (슈퍼클래스 의존성 없음)
             if (created instanceof NamedElement) ((NamedElement) created).setName(name);
@@ -267,7 +268,7 @@ public class DiagramsHandler extends BaseHandler {
             case "derivereqt":
             case "derivematrix":
             case "derivereqtmatrix":
-            case "deriverequirementmatrix":      return "DeriveReqt Requirement Matrix";
+            case "deriverequirementmatrix":      return "Derive Requirement Matrix";
             case "refine":
             case "refinematrix":
             case "refinereq":
@@ -303,6 +304,25 @@ public class DiagramsHandler extends BaseHandler {
         Method representationMethod = diagram.getClass().getMethod("get_representation");
         Object representation = representationMethod.invoke(diagram);
         representation.getClass().getMethod("setType", String.class).invoke(representation, type);
+    }
+
+    /**
+     * Predefined matrices (Satisfy/Verify/Derive/Refine/Allocation) keep "which relation fills a cell"
+     * in the vendor descriptor. The UI copies it on creation; the API does not, so cells stay empty.
+     */
+    private void applyDefaultMatrixCriteria(Object diagram, String type) throws Exception {
+        if (!type.matches("[\\w \\-]+")) return;  // used as a folder name
+        java.io.File f = new java.io.File(com.nomagic.magicdraw.core.ApplicationEnvironment.getInstallRoot(),
+            "data/defaults/data/diagrams/" + type + "/descriptor.xml");
+        if (!f.isFile()) return;
+        org.w3c.dom.NodeList nodes = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(f).getElementsByTagName("dependencyCriteria");
+        java.util.List<String> criteria = new java.util.ArrayList<>();
+        for (int i = 0; i < nodes.getLength(); i++) criteria.add(nodes.item(i).getTextContent());
+        if (criteria.isEmpty()) return;
+        Class<?> ms = Class.forName("com.nomagic.magicdraw.dependencymatrix.persistence.MatrixSettings");
+        ms.getMethod("setDependencyCriteria", java.util.List.class)
+            .invoke(ms.getConstructor(Element.class).newInstance(diagram), criteria);
     }
 
     private String elementToDiagramJson(Element el) {

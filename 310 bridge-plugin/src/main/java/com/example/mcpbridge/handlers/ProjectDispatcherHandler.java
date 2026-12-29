@@ -32,6 +32,7 @@ import java.io.IOException;
  * POST   /project/{id}/relation                       → RelationsHandler.handleCreate
  * GET    /project/{id}/relations                      → RelationsHandler.handleList
  * DELETE /project/{id}/relation/{rid}                → RelationsHandler.handleDelete
+ * POST   /project/{id}/legend                         → LegendHandler.handleCreate
  * GET    /project/{id}/profiles[?query=..]            → ProfilesHandler (목록)
  * GET    /project/{id}/profiles/{pid}                 → ProfilesHandler (스테레오타입 상세)
  * POST   /project/{id}/save                           → 현재 로컬 프로젝트 저장
@@ -46,6 +47,7 @@ public class ProjectDispatcherHandler extends BaseHandler {
     private final DiagramSymbolsHandler        symbolsHandler     = new DiagramSymbolsHandler();
     private final MatrixHandler                matrixHandler      = new MatrixHandler();
     private final ProfilesHandler              profilesHandler    = new ProfilesHandler();
+    private final LegendHandler                legendHandler      = new LegendHandler();
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
@@ -142,6 +144,9 @@ public class ProjectDispatcherHandler extends BaseHandler {
                 } else {
                     relationsHandler.handleCreate(exchange, project);
                 }
+                break;
+            case "legend":
+                legendHandler.handleCreate(exchange, project);
                 break;
             case "profiles": case "profile":
                 profilesHandler.handleProfiles(exchange, project, subId);
